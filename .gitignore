@@ -1,0 +1,9 @@
+# Dependencies
+node_modules/
+dist/
+coverage/
+
+# Environments variables
+.env
+.env.*
+! .env.example
