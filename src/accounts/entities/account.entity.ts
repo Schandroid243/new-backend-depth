@@ -12,4 +12,10 @@ export class Account {
         default: 0,
     })
     balance!: string;
+
+    @Column({
+        type: 'int',
+        default: 1
+    })
+    version!: number;
 }
