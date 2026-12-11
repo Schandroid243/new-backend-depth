@@ -15,11 +15,22 @@ export class TransfersService {
         this.assertTransferIsValid(dto);
         return this.dataSource.transaction(async (manager) => {
           const accounts = manager.getRepository(Account);
-          const from = await accounts.findOneBy({ id: dto.fromId });
+          const lockAccount = (id: string) =>
+            accounts.findOne({
+              where: { id },
+              lock: { mode: 'pessimistic_write' },
+            });
+          //Always lock in the same order to avoid deadlocks
+          const [firstId, secondId] = [dto.fromId, dto.toId].sort();
+          const locked = new Map<string, Account | null>();
+          locked.set(firstId, await lockAccount(firstId));
+          locked.set(secondId, await lockAccount(secondId));
+
+          const from = locked.get(dto.fromId);
           if(!from) {
             throw new NotFoundException(`Compte source ${dto.fromId} inrouvable.`);
           }
-          const to = await accounts.findOneBy({ id: dto.toId});
+          const to = locked.get(dto.toId);
           if(!to) {
             throw new NotFoundException(`Compte destination ${dto.toId} introuvable.`);
           }
