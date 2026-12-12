@@ -102,7 +102,7 @@ export class TransfersService {
           .setParameter('amount', dto.amount)
           .execute();
         
-        return { fromId: from.id, ToId: to.id, amount: dto.amount };
+        return { fromId: from.id, toId: to.id, amount: dto.amount };
       })
     }
 
@@ -120,46 +120,42 @@ export class TransfersService {
 
     private tryOptimisticTransfer(dto: CreateTransferDto) {
       return this.dataSource.transaction(async (manager) => {
-          const accounts = manager.getRepository(Account);
-          const lockAccount = (id: string) =>
-            accounts.findOne({
-              where: { id },
-              lock: { mode: 'pessimistic_write' },
-            });
-          //Always lock in the same order to avoid deadlocks
-          const [firstId, secondId] = [dto.fromId, dto.toId].sort();
-          const locked = new Map<string, Account | null>();
-          locked.set(firstId, await lockAccount(firstId));
-          locked.set(secondId, await lockAccount(secondId));
+        const accounts = manager.getRepository(Account);
 
-          const from = locked.get(dto.fromId);
-          if(!from) {
-            throw new NotFoundException(`Compte source ${dto.fromId} inrouvable.`);
-          }
-          const to = locked.get(dto.toId);
-          if(!to) {
-            throw new NotFoundException(`Compte destination ${dto.toId} introuvable.`);
-          }
-          if (toMinorUnits(from.balance) < toMinorUnits(dto.amount)) {
-            throw new UnprocessableEntityException('Solde insuffisant.');
-          }
-          await accounts
-                .createQueryBuilder()
-                .update(Account)
-                .set({ balance: () => 'balance - :amount' })
-                .where('id = :id', { id: from.id })
-                .setParameter('amount', dto.amount)
-                .execute();
-          await accounts
-                .createQueryBuilder()
-                .update(Account)
-                .set({ balance: () => 'balance + :amount' })
-                .where('id = :id', { id: to.id })
-                .setParameter('amount', dto.amount)
-                .execute();
-          return { fromId: from.id, toId: to.id, amount: dto.amount };
+        const from = await accounts.findOneBy({ id: dto.fromId});
+        if(!from) {
+          throw new NotFoundException(`Compte source ${dto.fromId} introuvable.`);
+        }
+        const to = await accounts.findOneBy({ id: dto.toId });
+        if(!to) {
+          throw new NotFoundException(`Compte destination ${dto.toId} introuvable.`);
+        }
+        if (toMinorUnits(from.balance) < toMinorUnits(dto.amount)) {
+          throw new UnprocessableEntityException('Solde insuffisant');
+        }
+
+        const debit = await accounts
+          .createQueryBuilder()
+          .update(Account)
+          .set({ balance: () => 'balance - :amount', version: () => 'version + 1'})
+          .where('id = :id AND version = :version', { id: from.id, version: from.version })
+          .setParameter('amount', dto.amount)
+          .execute();
         
-        })
+        if (debit.affected === 0) {
+          throw new OptimisticLockConflickError();
+        }
+
+        await accounts
+          .createQueryBuilder()
+          .update(Account)
+          .set({ balance: () => 'balance + :amount', version: () => 'version + 1' })
+          .where('id = :id', { id: to.id })
+          .setParameter('amount', dto.amount)
+          .execute();
+        
+        return { fromId: from.id, toId: to.id, amount: dto.amount };
+      });
     }
 
     private async transferPessimistic(dto: CreateTransferDto) {

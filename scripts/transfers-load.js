@@ -11,6 +11,7 @@ const MAX_EXPECTED_SUCCESSES = 100;
 const succeeded = new Counter('transfers_succeeded');
 const rejected = new Counter('transfers_rejected');
 const unexpected = new Counter('transfers_unexpected');
+const conflicted = new Counter('transfers_conflicted');
 
 export const options = {
   scenarios: {
@@ -33,15 +34,16 @@ export default function () {
     JSON.stringify({ fromId: FROM_ID, toId: TO_ID, amount: AMOUNT }),
     {
       headers: { 'Content-Type': 'application/json' },
-      responseCallback: http.expectedStatuses(201, 422),
+      responseCallback: http.expectedStatuses(201, 409, 422),
     },
   );
 
   if (res.status === 201) succeeded.add(1);
   else if (res.status === 422) rejected.add(1);
+  else if (res.status === 409) conflicted.add(1);
   else unexpected.add(1);
 
   check(res, {
-    'status is 201 or 422': (r) => r.status === 201 || r.status === 422,
+    'status is 201, 409 or 422': (r) => [201, 409, 422].includes(r.status),
   });
 }
