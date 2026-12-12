@@ -56,8 +56,9 @@ describe('POST /transfers -concurrence', () => {
             const fromAfter = await accounts.findOneByOrFail({ id: from.id });
             const toAfter = await accounts.findOneByOrFail({ id: to.id });
 
+            const conflicts = reponses.filter((r) => r.status === 409).length;
             console.log(
-                `run ${run}: ${successes} succès, solde source = ${fromAfter.balance}`,
+                `run ${run}: ${successes} succès, ${conflicts} conflits 409, solde source = ${fromAfter.balance}`,
             );
 
             expect(toMinorUnits(fromAfter.balance)).toBeGreaterThanOrEqual(0n);

@@ -24,3 +24,23 @@ on an already stale balance.
 | Final source balance | 0.0000           | 0.0000           |
 | Total sum            | -                | 2,000.0000       |
 | RPS / p95            | -                | 88.6 /s / 9.09 s |
+
+## Pessimistic / Optimistic Comparison
+
+Same k6 scenario (1,000 concurrent transfers of 10, balance 1,000),
+same session (10-min gap), TypeORM connection pool of 10 connections.
+
+| Variant                                          | Successes | Source Balance | Sum   | RPS     | p95    |
+| ------------------------------------------------ | --------- | -------------- | ----- | ------- | ------ |
+| Pessimistic (`SELECT ... FOR UPDATE`)            | 100       | 0.0000         | 2,000 | 42.1 /s | 21.9 s |
+| Optimistic (`WHERE version = ?`, max 20 retries) | 100       | 0.0000         | 2,000 | 44.7 /s | 14.5 s |
+
+E2E tests (1,000 x 10 runs): 0 inconsistencies for both variants.
+
+Takeaway: comparable throughput, better latency in optimistic. In pessimistic mode,
+a transaction waiting for the lock holds its connection from the pool; in
+optimistic mode, it releases it during its backoff delay before retrying.
+
+Limitations: k6, the API, and PostgreSQL run on the same machine (MacBook Air).
+Pessimistic throughput ranged from 42 to 88 RPS across sessions, and k6 notes it
+struggles to sign up 1,000 VUs. Only comparisons within the same session are meaningful.
