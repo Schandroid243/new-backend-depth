@@ -8,8 +8,9 @@ import { DataSource } from 'typeorm';
 import { CreateTransferDto } from './dto/create-transfer.dto.js';
 import { Account } from '../accounts/entities/account.entity.js';
 import { toMinorUnits } from './money.js';
+import { SerializationRetryExhaustedError, withSerializationRetry } from '../database/serialization-retry.js';
 
-type LockingStrategy = 'pessimistic' | 'optimistic';
+type LockingStrategy = 'pessimistic' | 'optimistic' | 'serializable';
 const MAX_ATTEMPS = 20;
 
 class OptimisticLockConflickError extends Error {}
@@ -19,8 +20,11 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 @Injectable()
 export class TransfersService {
     private readonly logger = new Logger(TransfersService.name);
-    private readonly locking: LockingStrategy = 
-    process.env.TRANSFERT_LOCKING === 'optimistic' ? 'optimistic' : 'pessimistic';
+    private readonly locking: LockingStrategy = (
+      ['optimistic', 'serializable'] as const 
+    ).includes(process.env.TRANSFER_LOCKING as never)
+    ? (process.env.TRANSFER_LOCKING as LockingStrategy)
+    : 'pessimistic';
     constructor(private readonly dataSource: DataSource) {
       this.logger.log(
         `Strategie de verrouillage : ${this.locking} (TRANSFER_LOCKING=${process.env.TRANSFER_LOCKING ?? 'non defini'})`,
@@ -29,9 +33,14 @@ export class TransfersService {
 
     async transfer(dto: CreateTransferDto) {
         this.assertTransferIsValid(dto);
-        return this.locking === 'optimistic'
-        ? this.transferOptimistic(dto)
-        : this.transferPessimistic(dto)
+        switch (this.locking) {
+          case 'optimistic':
+            return this.transferOptimistic(dto);
+          case 'serializable':
+            return this.transferSerializable(dto);
+          default:
+            return this.transferPessimistic(dto);
+        }
     }
 
     private assertTransferIsValid(dto: CreateTransferDto): void {
@@ -46,6 +55,55 @@ export class TransfersService {
             'Le montant du transfert doit être positif.'
         );
       }
+    }
+
+    private async transferSerializable(dto: CreateTransferDto) {
+      try {
+        return await withSerializationRetry(() => this.serializableAttempt(dto), {
+          maxAttempts: 3,
+        });
+      } catch (error) {
+        if (error instanceof SerializationRetryExhaustedError) {
+          throw new ConflictException('Conflit de sérialisation persistant, réessayez.');
+        }
+        throw error;
+      }
+    }
+
+    private async serializableAttempt(dto: CreateTransferDto) {
+      return this.dataSource.transaction('SERIALIZABLE', async (manager) => {
+        const accounts = manager.getRepository(Account);
+
+        const from = await accounts.findOneBy({ id: dto.fromId });
+        if (!from) {
+          throw new NotFoundException(`Compte source ${dto.fromId} introuvable.`);
+        }
+        const to = await accounts.findOneBy({ id: dto.toId });
+        if (!to) {
+          throw new NotFoundException(`Compte destination ${dto.toId} introuvable.`);
+        }
+        if (toMinorUnits(from.balance) < toMinorUnits(dto.amount)) {
+          throw new UnprocessableEntityException('Sold insuffisant.');
+        }
+
+        await accounts
+          .createQueryBuilder()
+          .update(Account)
+          .set({ balance: () => 'balance - :amount' })
+          .where('id = :id', { id: from.id })
+          .setParameter('amount', dto.amount)
+          .execute();
+        
+        await accounts
+          .createQueryBuilder()
+          .update(Account)
+          .set({ balance: () => 'balance + :amount' })
+          .where('id = :id', { id: to.id })
+          .setParameter('amount', dto.amount)
+          .execute();
+        
+        return { fromId: from.id, ToId: to.id, amount: dto.amount };
+      })
     }
 
     private async transferOptimistic(dto: CreateTransferDto) {
