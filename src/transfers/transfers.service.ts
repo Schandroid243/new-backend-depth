@@ -10,7 +10,7 @@ import { Account } from '../accounts/entities/account.entity.js';
 import { toMinorUnits } from './money.js';
 import { SerializationRetryExhaustedError, withSerializationRetry } from '../database/serialization-retry.js';
 
-type LockingStrategy = 'pessimistic' | 'optimistic' | 'serializable';
+type LockingStrategy = 'pessimistic' | 'optimistic' | 'serializable' | 'naive';
 const MAX_ATTEMPS = 20;
 
 class OptimisticLockConflickError extends Error {}
@@ -26,6 +26,9 @@ export class TransfersService {
     ? (process.env.TRANSFER_LOCKING as LockingStrategy)
     : 'pessimistic';
     constructor(private readonly dataSource: DataSource) {
+      if (this.locking === 'naive' && process.env.NODE_ENV === 'production') {
+        throw new Error('TRANSFER_LOCKING=naive is a demo of the double-debit bug');
+      }
       this.logger.log(
         `Strategie de verrouillage : ${this.locking} (TRANSFER_LOCKING=${process.env.TRANSFER_LOCKING ?? 'non defini'})`,
       )
@@ -38,8 +41,10 @@ export class TransfersService {
             return this.transferOptimistic(dto);
           case 'serializable':
             return this.transferSerializable(dto);
+          case 'naive':
+            return this.transferPessimistic(dto, {lock: false});
           default:
-            return this.transferPessimistic(dto);
+            return this.transferPessimistic(dto, { lock: true});
         }
     }
 
@@ -158,13 +163,13 @@ export class TransfersService {
       });
     }
 
-    private async transferPessimistic(dto: CreateTransferDto) {
+    private async transferPessimistic(dto: CreateTransferDto, { lock }: { lock: boolean }) {
       return this.dataSource.transaction(async (manager) => {
           const accounts = manager.getRepository(Account);
           const lockAccount = (id: string) =>
             accounts.findOne({
               where: { id },
-              lock: { mode: 'pessimistic_write' },
+              lock: lock ? { mode: 'pessimistic_write' } : undefined,
             });
           //Always lock in the same order to avoid deadlocks
           const [firstId, secondId] = [dto.fromId, dto.toId].sort();
