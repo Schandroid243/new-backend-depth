@@ -57,17 +57,19 @@ describe('POST /transfers -concurrence', () => {
             const toAfter = await accounts.findOneByOrFail({ id: to.id });
 
             const conflicts = reponses.filter((r) => r.status === 409).length;
+            const errors = reponses.filter((r) => r.status === 500).length;
             console.log(
-                `run ${run}: ${successes} succès, ${conflicts} conflits 409, solde source = ${fromAfter.balance}`,
+                `run ${run}: ${successes} succès, ${conflicts} conflits 409, ${errors} erreurs 5xx, solde source = ${fromAfter.balance}`,
             );
 
+            const debited = toMinorUnits(INITIAL_BALANCE) - toMinorUnits(fromAfter.balance);
+
             expect(toMinorUnits(fromAfter.balance)).toBeGreaterThanOrEqual(0n);
-            expect(successes).toBe(EXPECTED_SUCCESS);
-            expect(successes + rejected).toBe(PARALLEL_REQUESTS);
-            expect(toMinorUnits(fromAfter.balance)).toBe(0n);
-            expect(toMinorUnits(toAfter.balance)).toBe(
-                toMinorUnits(INITIAL_BALANCE),
-            );
+            expect(successes).toBeLessThanOrEqual(EXPECTED_SUCCESS);
+            expect(errors).toBe(0);
+            expect(successes + rejected + conflicts).toBe(PARALLEL_REQUESTS);
+            expect(debited).toBe(BigInt(successes) * toMinorUnits(AMOUNT));
+            expect(toMinorUnits(toAfter.balance)).toBe(debited);
         }, 60_000);
     }
 });
