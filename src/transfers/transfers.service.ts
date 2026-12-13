@@ -10,7 +10,16 @@ import { Account } from '../accounts/entities/account.entity.js';
 import { toMinorUnits } from './money.js';
 import { SerializationRetryExhaustedError, withSerializationRetry } from '../database/serialization-retry.js';
 
-type LockingStrategy = 'pessimistic' | 'optimistic' | 'serializable' | 'naive';
+const LOCKING_STRATEGIES = ['naive', 'pessimistic', 'optimistic', 'serializable'] as const;
+type LockingStrategy = (typeof LOCKING_STRATEGIES)[number];
+
+function parseLockingStrategy(value: string | undefined): LockingStrategy {
+  if (value === undefined) return 'pessimistic';
+  if ((LOCKING_STRATEGIES as readonly string[]).includes(value)) {
+    return value as LockingStrategy;
+  }
+  throw new Error(`TRANSFER_LOCKING invalide : ${value}`);
+}
 const MAX_ATTEMPS = 20;
 
 class OptimisticLockConflickError extends Error {}
@@ -20,11 +29,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 @Injectable()
 export class TransfersService {
     private readonly logger = new Logger(TransfersService.name);
-    private readonly locking: LockingStrategy = (
-      ['optimistic', 'serializable'] as const 
-    ).includes(process.env.TRANSFER_LOCKING as never)
-    ? (process.env.TRANSFER_LOCKING as LockingStrategy)
-    : 'pessimistic';
+    private readonly locking: LockingStrategy = parseLockingStrategy(process.env.TRANSFER_LOCKING);
     constructor(private readonly dataSource: DataSource) {
       if (this.locking === 'naive' && process.env.NODE_ENV === 'production') {
         throw new Error('TRANSFER_LOCKING=naive is a demo of the double-debit bug');
