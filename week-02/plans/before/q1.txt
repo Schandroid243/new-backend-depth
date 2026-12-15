@@ -1,0 +1,28 @@
+                                                               QUERY PLAN                                                                
+-----------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=143939.43..143941.76 rows=20 width=39) (actual time=16015.159..16236.939 rows=20 loops=1)
+   Buffers: shared hit=16188 read=74782 dirtied=5
+   ->  Gather Merge  (cost=143939.43..143949.23 rows=84 width=39) (actual time=15592.790..15814.564 rows=20 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=16188 read=74782 dirtied=5
+         ->  Sort  (cost=142939.40..142939.51 rows=42 width=39) (actual time=15357.045..15357.050 rows=16 loops=3)
+               Sort Key: created_at DESC
+               Sort Method: top-N heapsort  Memory: 27kB
+               Buffers: shared hit=16188 read=74782 dirtied=5
+               Worker 0:  Sort Method: quicksort  Memory: 27kB
+               Worker 1:  Sort Method: quicksort  Memory: 27kB
+               ->  Parallel Seq Scan on orders  (cost=0.00..142938.29 rows=42 width=39) (actual time=134.493..15355.135 rows=43 loops=3)
+                     Filter: (customer_id = 42)
+                     Rows Removed by Filter: 3333291
+                     Buffers: shared hit=16074 read=74782 dirtied=5
+ Planning:
+   Buffers: shared hit=73 read=16 dirtied=2
+ Planning Time: 32.508 ms
+ JIT:
+   Functions: 7
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+   Timing: Generation 47.712 ms, Inlining 0.000 ms, Optimization 38.221 ms, Emission 488.017 ms, Total 573.950 ms
+ Execution Time: 18226.857 ms
+(24 rows)
+

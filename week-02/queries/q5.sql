@@ -1,0 +1,1 @@
+SELECT * FROM customers WHERE lower(email) = lower('User4242@Example.com');
