@@ -1,0 +1,1 @@
+SELECT * FROM orders ORDER BY created_at DESC, id DESC OFFSET 199980 LIMIT 20;

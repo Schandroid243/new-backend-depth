@@ -14,3 +14,18 @@ Replay in one command (~2 min on a MackBook Air, Docker Compose):
 - Order status distribution: delivered 70% shipped 15%, pending 10%, cancelled 5%.
 - No index besides primary keys. The foreign key òrders.customer_id -> customers.id` does not create an index.
 - Seed timings: insert orders 67 s, orders primary key 32 s, foreign key validation 8 s, `VACUUM (ANALYZE)` 7 s.
+
+## Before - no index besides primary keys
+
+Measured with `./week-02/measure.sh before`: 20 executions per query inside PostgreSQL
+(`bench()` in `bench.sql`), plans with `EXPLAIN (ANALYZE, BUFFERS)` in `plans/before/`.
+
+| Query | Description                           | p50 (ms) | p95 (ms) | max (ms) |
+| ----- | ------------------------------------- | -------- | -------- | -------- |
+| q1    | Last 20 orders of a customers         | 629.8    | 838.4    | 3,200.5  |
+| q2    | Pending orders, last 7 days           | 1,076.3  | 1,184.7  | 1,277.1  |
+| q3    | Monthly total per customer, 12 months | 12,885.8 | 18,051.9 | 24,264.5 |
+| q4    | Page 10,000 with OFFSET               | 15,309.5 | 19,841.5 | 22,531.0 |
+| q5    | Customer by email, case-insensitive   | 87.8     | 125.1    | 361.7    |
+
+The max of q1 is the first, cold-cache run.

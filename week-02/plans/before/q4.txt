@@ -1,0 +1,26 @@
+                                                                   QUERY PLAN                                                                   
+------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=842843.31..842845.64 rows=20 width=39) (actual time=22172.828..22357.360 rows=20 loops=1)
+   Buffers: shared hit=16270 read=74714, temp read=71156 written=137117
+   ->  Gather Merge  (cost=819510.68..1791781.26 rows=8333166 width=39) (actual time=21852.606..22153.168 rows=200000 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=16270 read=74714, temp read=71156 written=137117
+         ->  Sort  (cost=818510.66..828927.11 rows=4166583 width=39) (actual time=21707.742..21734.028 rows=67217 loops=3)
+               Sort Key: created_at DESC, id DESC
+               Sort Method: external merge  Disk: 188624kB
+               Buffers: shared hit=16270 read=74714, temp read=71156 written=137117
+               Worker 0:  Sort Method: external merge  Disk: 184144kB
+               Worker 1:  Sort Method: external merge  Disk: 174832kB
+               ->  Parallel Seq Scan on orders  (cost=0.00..132521.83 rows=4166583 width=39) (actual time=0.159..2960.781 rows=3333333 loops=3)
+                     Buffers: shared hit=16143 read=74713
+ Planning:
+   Buffers: shared hit=66 read=19
+ Planning Time: 21.007 ms
+ JIT:
+   Functions: 2
+   Options: Inlining true, Optimization true, Expressions true, Deforming true
+   Timing: Generation 0.416 ms, Inlining 98.678 ms, Optimization 3.958 ms, Emission 86.557 ms, Total 189.609 ms
+ Execution Time: 22790.100 ms
+(22 rows)
+
