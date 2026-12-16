@@ -1,4 +1,3 @@
-SELECT customer_id, date_trunc('month', created_at) AS month, sum(amount) AS total
-FROM orders
-WHERE created_at >= timestamptz '2026-12-01' - interval '12 months'
-GROUP BY customer_id, month;
+SELECT customer_id, month, total 
+FROM monthly_customer_totals
+WHERE month >= timestamptz '2026-12-01' - interval '12 months';
