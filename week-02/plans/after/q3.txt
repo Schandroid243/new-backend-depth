@@ -1,0 +1,12 @@
+                                                             QUERY PLAN                                                              
+-------------------------------------------------------------------------------------------------------------------------------------
+ Seq Scan on monthly_customer_totals  (cost=0.00..50542.34 rows=1193327 width=22) (actual time=0.395..1113.240 rows=1181177 loops=1)
+   Filter: (month >= ('2026-12-01 00:00:00+00'::timestamp with time zone - '1 year'::interval))
+   Rows Removed by Filter: 1181379
+   Buffers: shared hit=159 read=14945
+ Planning:
+   Buffers: shared hit=76 dirtied=1
+ Planning Time: 5.525 ms
+ Execution Time: 1204.166 ms
+(8 rows)
+

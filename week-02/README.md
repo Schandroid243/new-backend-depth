@@ -29,3 +29,18 @@ Measured with `./week-02/measure.sh before`: 20 executions per query inside Post
 | q5    | Customer by email, case-insensitive   | 87.8     | 125.1    | 361.7    |
 
 The max of q1 is the first, cold-cache run.
+
+## After - q1 to q3 optimized
+
+| Query | Fix                                                   | p50 before -> after (ms) | p95 before -> after (ms) |
+| ----- | ----------------------------------------------------- | ------------------------ | ------------------------ |
+| q1    | B-Tree `(customer_id, created_at)`                    | 629.8 -> 0.3             | 838.4 -> 1.7             |
+| q2    | Partial index `(created_at) WHERE status = 'pending'` | 1,076.3 -> 21.0          | 1,184.7 -> 38.8          |
+| q3    | Materialized view `monthly_customer_totals`           | 12,885.8 -> 926.9        | 18,051.9 -> 1,307.2      |
+| q4    | - (Thursday: keyset pagination)                       | 15,309.5 -> 15,318.5     | 19,841.5 -> 24,948.0     |
+| q5    | - (Thursday)                                          | 87.8 -> 84.7             | 125.1 -> 97.6            |
+
+- **q1**: `Index Scan Backward`, no filter, no sort: 26 pages read instead of ~90,900.
+- **q2**: the partial index holds only pending orders (~10% of rows). It only helps queries filteringon `status = 'pending'`.
+- **q3**: not an index problem. The plan showed 5M of 10M rows kept (an index can't beat a seq scan there) and a hash aggregate spilling 245 MB to disk. Raising `work_mem` to 256 MB removed the spill but used 483 MB for one query, and the aggregation itself still cost ~12 s. Precomputing with a materialized view is the fix. Trade-off: data is only as fresh as the last `REFRESH MATERIALIZED VIEW CONCURRENTLY` (build time: 1 min 44 s).
+- Index and view sizes: ... (write cost: every insert now updates two more indexes).
