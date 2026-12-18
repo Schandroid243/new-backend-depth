@@ -44,3 +44,16 @@ The max of q1 is the first, cold-cache run.
 - **q2**: the partial index holds only pending orders (~10% of rows). It only helps queries filteringon `status = 'pending'`.
 - **q3**: not an index problem. The plan showed 5M of 10M rows kept (an index can't beat a seq scan there) and a hash aggregate spilling 245 MB to disk. Raising `work_mem` to 256 MB removed the spill but used 483 MB for one query, and the aggregation itself still cost ~12 s. Precomputing with a materialized view is the fix. Trade-off: data is only as fresh as the last `REFRESH MATERIALIZED VIEW CONCURRENTLY` (build time: 1 min 44 s).
 - Index and view sizes: ... (write cost: every insert now updates two more indexes).
+
+### q4 - Page 10,000: OFFSET vs Keyset
+
+| Variant                           | p50 (ms) | p95 (ms) |
+| --------------------------------- | -------- | -------- |
+| OFFSET, no index                  | 15,309.5 | 19,841.5 |
+| OFFSET + index `(created_at, id)` | 908.0    | 1,387.0  |
+| Keyset + same index               | 0.6      | 2.9      |
+
+- The index removes the sort, but OFFSET still walks and discards 199,980 rows.
+- Keyset (`WHERE (created_at, id) < (:last_created_at, :last_id)`) jumps straight to the cursor: 20 rows read, 23 pages, whatever the page number.
+- `id` breaks ties on `created_at`, so the order and the cursor are deterministic.
+- Trade-off: no jump to an arbitrary page number; clients move page by page with an opaque cursor (infinite scroll, "next").
