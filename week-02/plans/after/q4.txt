@@ -1,26 +1,12 @@
-                                                                   QUERY PLAN                                                                    
--------------------------------------------------------------------------------------------------------------------------------------------------
- Limit  (cost=842860.99..842863.32 rows=20 width=39) (actual time=34919.118..35093.379 rows=20 loops=1)
-   Buffers: shared hit=15293 read=75691, temp read=71150 written=137109
-   ->  Gather Merge  (cost=819528.36..1791818.54 rows=8333334 width=39) (actual time=34055.011..34516.507 rows=200000 loops=1)
-         Workers Planned: 2
-         Workers Launched: 2
-         Buffers: shared hit=15293 read=75691, temp read=71150 written=137109
-         ->  Sort  (cost=818528.34..828945.00 rows=4166667 width=39) (actual time=31587.529..31643.431 rows=67220 loops=3)
-               Sort Key: created_at DESC, id DESC
-               Sort Method: external merge  Disk: 183280kB
-               Buffers: shared hit=15293 read=75691, temp read=71150 written=137109
-               Worker 0:  Sort Method: external merge  Disk: 176288kB
-               Worker 1:  Sort Method: external merge  Disk: 187984kB
-               ->  Parallel Seq Scan on orders  (cost=0.00..132522.67 rows=4166667 width=39) (actual time=0.138..13296.200 rows=3333333 loops=3)
-                     Buffers: shared hit=15165 read=75691
+                                                                            QUERY PLAN                                                                             
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=13344.05..13345.39 rows=20 width=39) (actual time=12643.152..12643.217 rows=20 loops=1)
+   Buffers: shared hit=38545 read=162991
+   ->  Index Scan Backward using idx_orders_created_id on orders  (cost=0.43..667232.06 rows=9999760 width=39) (actual time=11.623..12601.930 rows=200000 loops=1)
+         Buffers: shared hit=38545 read=162991
  Planning:
-   Buffers: shared hit=120
- Planning Time: 1.768 ms
- JIT:
-   Functions: 2
-   Options: Inlining true, Optimization true, Expressions true, Deforming true
-   Timing: Generation 0.472 ms, Inlining 84.231 ms, Optimization 165.720 ms, Emission 301.143 ms, Total 551.565 ms
- Execution Time: 35366.979 ms
-(22 rows)
+   Buffers: shared hit=135
+ Planning Time: 2.814 ms
+ Execution Time: 12643.301 ms
+(8 rows)
 
