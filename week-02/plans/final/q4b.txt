@@ -1,0 +1,13 @@
+                                                                        QUERY PLAN                                                                        
+----------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.43..1.83 rows=20 width=39) (actual time=0.900..1.033 rows=20 loops=1)
+   Buffers: shared hit=22 read=1
+   ->  Index Scan Backward using idx_orders_created_id on orders  (cost=0.43..686307.24 rows=9819831 width=39) (actual time=0.898..1.025 rows=20 loops=1)
+         Index Cond: (ROW(created_at, id) < ROW('2026-11-16 15:35:51.0144+00'::timestamp with time zone, 3742541))
+         Buffers: shared hit=22 read=1
+ Planning:
+   Buffers: shared hit=125 read=26
+ Planning Time: 3.821 ms
+ Execution Time: 1.922 ms
+(9 rows)
+
