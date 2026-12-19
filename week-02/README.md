@@ -71,12 +71,12 @@ p50/p95 over 20 runs inside PostgreSQL (`bench()`), warm cache.
 
 | Query                             | Fix                                      | p50 before (ms) | p50 final (ms) | p95 before (ms) | p95 final (ms) |
 | --------------------------------- | ---------------------------------------- | --------------- | -------------- | --------------- | -------------- |
-| q1 - last 20 orders of a customer | B-tree `(customer_id, created_at)`       | 629.8           | ...            | 838.4           | ...            |
-| q2 - pending orders, last 7 days  | Partial index `WHERE status = 'pending'` | 1,076.3         | ...            | 1,184.7         | ...            |
-| q3 - monthly total per customer   | Materialized view                        | 12,885.8        | ...            | 18,051.9        | ...            |
-| q4 - page 10,000 with OFFSET      | Index `(created_at, id)`                 | 15,309.5        | ...            | 19,841.5        | ...            |
-| q4b - page 10,000 with keyset     | Same index, keyset cursor                | -               | ...            | -               | ...            |
-| q5 - customer by email, any case  | Unique index on `lower(email)`           | 87.8            | ...            | 125.1           | ...            |
+| q1 - last 20 orders of a customer | B-tree `(customer_id, created_at)`       | 629.8           | 0.1            | 838.4           | 0.6            |
+| q2 - pending orders, last 7 days  | Partial index `WHERE status = 'pending'` | 1,076.3         | 20.4           | 1,184.7         | 37.9           |
+| q3 - monthly total per customer   | Materialized view                        | 12,885.8        | 826.0          | 18,051.9        | 1,207.6        |
+| q4 - page 10,000 with OFFSET      | Index `(created_at, id)`                 | 15,309.5        | 846.6          | 19,841.5        | 1,017.5        |
+| q4b - page 10,000 with keyset     | Same index, keyset cursor                | -               | 0.3            | -               | 0.9            |
+| q5 - customer by email, any case  | Unique index on `lower(email)`           | 87.8            | 0.1            | 125.1           | 0.4            |
 
 **Takeaways**
 
