@@ -63,3 +63,27 @@ The max of q1 is the first, cold-cache run.
 - q5: unique expression index on `lower(email)` -> p50 87.8 -> 0.1 ms. Also enforces case-insensitive email uniqueness.
 - Index usage after the benchmark (`pg_stat_user_indexes`): both primary keys show 0 scans, yet are kept - they enforce constraints, back the foreign key, and serve lookups by id that this benchmark doesn't run. `idx_scan = 0` only reflects the observed workload.
 - No index dropped. Cost: `orders` indexes now total 836 MB, more than the table (710 MB), and every insert updates 4 indexes instead of 1.
+
+## Summary - before vs after
+
+10M orders, 100k customers, PostgreSQL 16 in Docker on a MacBook Air.
+p50/p95 over 20 runs inside PostgreSQL (`bench()`), warm cache.
+
+| Query                             | Fix                                      | p50 before (ms) | p50 final (ms) | p95 before (ms) | p95 final (ms) |
+| --------------------------------- | ---------------------------------------- | --------------- | -------------- | --------------- | -------------- |
+| q1 - last 20 orders of a customer | B-tree `(customer_id, created_at)`       | 629.8           | 0.1            | 838.4           | 0.6            |
+| q2 - pending orders, last 7 days  | Partial index `WHERE status = 'pending'` | 1,076.3         | 20.4           | 1,184.7         | 37.9           |
+| q3 - monthly total per customer   | Materialized view                        | 12,885.8        | 826.0          | 18,051.9        | 1,207.6        |
+| q4 - page 10,000 with OFFSET      | Index `(created_at, id)`                 | 15,309.5        | 846.6          | 19,841.5        | 1,017.5        |
+| q4b - page 10,000 with keyset     | Same index, keyset cursor                | -               | 0.3            | -               | 0.9            |
+| q5 - customer by email, any case  | Unique index on `lower(email)`           | 87.8            | 0.1            | 125.1           | 0.4            |
+
+**Takeaways**
+
+- Read the plan before adding an index: q3 was aggregation-bound (hash aggregate spilling to disk), not index-bound.
+- An index can remove a sort (q1, q4) but not the rows OFFSET has to walk; keyset pagination removes both.
+- Indexes are not free: `orders` indexes now weigh 836 MB, more than the table (710 MB), and every insert updates 4 of them.
+
+**Limits**
+
+- Single laptop, synthetic data with uniformly random dates: real tables, filled over time, would correlate `created_at` with physical orders (BRIN would then become an option).

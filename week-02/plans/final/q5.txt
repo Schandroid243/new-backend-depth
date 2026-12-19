@@ -1,0 +1,11 @@
+                                                              QUERY PLAN                                                              
+--------------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using idx_customers_email_lower on customers  (cost=0.42..8.44 rows=1 width=40) (actual time=3.960..3.967 rows=1 loops=1)
+   Index Cond: (lower(email) = 'user4242@example.com'::text)
+   Buffers: shared read=4
+ Planning:
+   Buffers: shared hit=89 read=5
+ Planning Time: 8.302 ms
+ Execution Time: 4.169 ms
+(7 rows)
+
