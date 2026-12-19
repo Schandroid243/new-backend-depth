@@ -1,12 +1,11 @@
-                                                QUERY PLAN                                                 
------------------------------------------------------------------------------------------------------------
- Seq Scan on customers  (cost=0.00..2425.00 rows=500 width=40) (actual time=6.352..153.512 rows=1 loops=1)
-   Filter: (lower(email) = 'user4242@example.com'::text)
-   Rows Removed by Filter: 99999
-   Buffers: shared read=925
+                                                              QUERY PLAN                                                              
+--------------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using idx_customers_email_lower on customers  (cost=0.42..8.44 rows=1 width=40) (actual time=2.184..2.188 rows=1 loops=1)
+   Index Cond: (lower(email) = 'user4242@example.com'::text)
+   Buffers: shared read=4
  Planning:
-   Buffers: shared hit=68 read=1
- Planning Time: 1.680 ms
- Execution Time: 153.630 ms
-(8 rows)
+   Buffers: shared hit=91 read=5 dirtied=2
+ Planning Time: 8.506 ms
+ Execution Time: 2.377 ms
+(7 rows)
 

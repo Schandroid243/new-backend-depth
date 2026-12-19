@@ -57,3 +57,9 @@ The max of q1 is the first, cold-cache run.
 - Keyset (`WHERE (created_at, id) < (:last_created_at, :last_id)`) jumps straight to the cursor: 20 rows read, 23 pages, whatever the page number.
 - `id` breaks ties on `created_at`, so the order and the cursor are deterministic.
 - Trade-off: no jump to an arbitrary page number; clients move page by page with an opaque cursor (infinite scroll, "next").
+
+### q5 and index review
+
+- q5: unique expression index on `lower(email)` -> p50 87.8 -> 0.1 ms. Also enforces case-insensitive email uniqueness.
+- Index usage after the benchmark (`pg_stat_user_indexes`): both primary keys show 0 scans, yet are kept - they enforce constraints, back the foreign key, and serve lookups by id that this benchmark doesn't run. `idx_scan = 0` only reflects the observed workload.
+- No index dropped. Cost: `orders` indexes now total 836 MB, more than the table (710 MB), and every insert updates 4 indexes instead of 1.
