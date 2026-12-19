@@ -1,12 +1,12 @@
                                                                             QUERY PLAN                                                                             
 -------------------------------------------------------------------------------------------------------------------------------------------------------------------
- Limit  (cost=13344.05..13345.39 rows=20 width=39) (actual time=12643.152..12643.217 rows=20 loops=1)
-   Buffers: shared hit=38545 read=162991
-   ->  Index Scan Backward using idx_orders_created_id on orders  (cost=0.43..667232.06 rows=9999760 width=39) (actual time=11.623..12601.930 rows=200000 loops=1)
-         Buffers: shared hit=38545 read=162991
+ Limit  (cost=13343.46..13344.79 rows=20 width=39) (actual time=80688.018..80688.302 rows=20 loops=1)
+   Buffers: shared hit=38691 read=162845 written=1
+   ->  Index Scan Backward using idx_orders_created_id on orders  (cost=0.43..667241.36 rows=10000344 width=39) (actual time=1.767..80578.295 rows=200000 loops=1)
+         Buffers: shared hit=38691 read=162845 written=1
  Planning:
    Buffers: shared hit=135
- Planning Time: 2.814 ms
- Execution Time: 12643.301 ms
+ Planning Time: 2.438 ms
+ Execution Time: 80688.519 ms
 (8 rows)
 
