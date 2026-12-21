@@ -44,4 +44,8 @@ All four runs were taken in the same session, one after the other (2026-12-13, 1
 
 ## Idempotency
 
-To be completed on Dec 19.
+**Problem.** A client sends a transfer, the response is lost (timeout, dropped connection), and the client retries. Without protection, the same transfer runs twice.
+
+**Decision.** `POST /transfers` accepts an optional `Idempotency-Key` header. The key is inserted in the same transaction as the transfer, with `INSERT ... ON CONFLICT (key) DO NOTHING`. Checking for the key and then inserting it would repeat this week's bug: two concurrent requests would both see no key and both run. Instead, concurrent requests wait on the unique index until the first one commits, then return its stored response. If the transfer fails or the server crashes, the key rolls back with it, so a retry runs cleanly.
+
+**Results.** Same key and same body: same response, one debit. Same key and a different body: 422. 50 concurrent requests with the same key: exactly one debit. All three tests turn red when idempotency is bypassed. Limits are listed in the README.
