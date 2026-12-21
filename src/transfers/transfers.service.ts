@@ -4,11 +4,12 @@ import { Injectable,
     UnprocessableEntityException, 
     ConflictException } from '@nestjs/common';
 import { Logger } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { CreateTransferDto } from './dto/create-transfer.dto.js';
 import { Account } from '../accounts/entities/account.entity.js';
 import { toMinorUnits } from './money.js';
 import { SerializationRetryExhaustedError, withSerializationRetry } from '../database/serialization-retry.js';
+import { IdempotencyService, hashRequest } from '../idempotency/idempotency.service.js';
 
 const LOCKING_STRATEGIES = ['naive', 'pessimistic', 'optimistic', 'serializable'] as const;
 type LockingStrategy = (typeof LOCKING_STRATEGIES)[number];
@@ -30,7 +31,10 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export class TransfersService {
     private readonly logger = new Logger(TransfersService.name);
     private readonly locking: LockingStrategy = parseLockingStrategy(process.env.TRANSFER_LOCKING);
-    constructor(private readonly dataSource: DataSource) {
+    
+    constructor(private readonly dataSource: DataSource, 
+      private readonly idempotency: IdempotencyService
+    ) {
       if (this.locking === 'naive' && process.env.NODE_ENV === 'production') {
         throw new Error('TRANSFER_LOCKING=naive is a demo of the double-debit bug');
       }
@@ -39,7 +43,10 @@ export class TransfersService {
       )
     }
 
-    async transfer(dto: CreateTransferDto) {
+    async transfer(dto: CreateTransferDto, idempotencyKey?: string) {
+      if (idempotencyKey !== undefined && (idempotencyKey.length === 0 || idempotencyKey.length > 255)) {
+        throw new BadRequestException('Idempotency-Key must be 1 to 255 characters');
+      }
         this.assertTransferIsValid(dto);
         switch (this.locking) {
           case 'optimistic':
@@ -47,9 +54,9 @@ export class TransfersService {
           case 'serializable':
             return this.transferSerializable(dto);
           case 'naive':
-            return this.transferPessimistic(dto, {lock: false});
+            return this.transferPessimistic(dto, {lock: false}, idempotencyKey);
           default:
-            return this.transferPessimistic(dto, { lock: true});
+            return this.transferPessimistic(dto, { lock: true}, idempotencyKey);
         }
     }
 
@@ -168,15 +175,17 @@ export class TransfersService {
       });
     }
 
-    private async transferPessimistic(dto: CreateTransferDto, { lock }: { lock: boolean }) {
-      return this.dataSource.transaction(async (manager) => {
-          const accounts = manager.getRepository(Account);
-          const lockAccount = (id: string) =>
+    private async debitAndCredit(manager: EntityManager, dto: CreateTransferDto, lock: boolean) {
+      const accounts = manager.getRepository(Account);
+      //
+
+      const lockAccount = (id: string) =>
             accounts.findOne({
               where: { id },
               lock: lock ? { mode: 'pessimistic_write' } : undefined,
             });
-          //Always lock in the same order to avoid deadlocks
+
+      //Always lock in the same order to avoid deadlocks
           const [firstId, secondId] = [dto.fromId, dto.toId].sort();
           const locked = new Map<string, Account | null>();
           locked.set(firstId, await lockAccount(firstId));
@@ -208,7 +217,15 @@ export class TransfersService {
                 .setParameter('amount', dto.amount)
                 .execute();
           return { fromId: from.id, toId: to.id, amount: dto.amount };
-        
+    }
+
+    private async transferPessimistic(dto: CreateTransferDto, { lock }: { lock: boolean }, idempotencyKeys?: string) {
+      return this.dataSource.transaction(async (manager) => {
+          const execute = () => this.debitAndCredit(manager, dto, lock);
+          if (!idempotencyKeys) return execute();
+
+          const requestHash = hashRequest({ fromId: dto.fromId, toId: dto.toId, amount: dto.amount });
+          return this.idempotency.run(manager, idempotencyKeys!, requestHash, execute);
         })
     }
 }

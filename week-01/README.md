@@ -108,3 +108,19 @@ docker compose exec api npm test -- serialization-retry
 ```
 
 The runner restarts the API with the requested strategy, waits for `/health`, stops if the active strategy in the logs does not match, seeds both accounts to 1,000, runs k6 with `--no-deps`, and prints the final balances.
+
+## Idempotency
+
+`POST /transfers` accepts an `Idempotency-Key` header (optional, 1–255 chars).
+
+| Test                             | Result                                            |
+| -------------------------------- | ------------------------------------------------- |
+| Same key + same body replayed    | Same response, one debit                          |
+| Same key + different body        | 422, no second debit                              |
+| 50 concurrent requests, same key | 50 × 201 with identical bodies, exactly one debit |
+
+All 3 tests turn red when idempotency is bypassed.
+
+**Design:** the key is inserted in the same transaction as the transfer (`INSERT ... ON CONFLICT (key) DO NOTHING`). Concurrent requests with the same key wait on the unique index until the first commits, then return the stored response. If the transfer fails (business error or crash), the key rolls back with it, so a retry runs cleanly.
+
+**Limits:** business errors (e.g. insufficient balance) are not stored, so a retry re-runs the check. `jsonb` does not preserve key order: replayed bodies are equal as JSON, not byte for byte. Wired on the pessimistic path only.
